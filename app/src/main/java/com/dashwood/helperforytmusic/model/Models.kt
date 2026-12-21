@@ -55,5 +55,7 @@ data class AppSettings(
     val darkScreen: Boolean = true,
     /** Also drop system brightness to minimum on the dark screen (hard to read in sunlight). */
     val dimBrightness: Boolean = false,
+    /** Previous / play-pause / next buttons in the notification; off = title and artist only. */
+    val notificationButtons: Boolean = true,
     val route: Route = Route.AUTO,
 )

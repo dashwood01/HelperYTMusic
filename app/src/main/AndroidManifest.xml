@@ -48,7 +48,7 @@
         </service>
 
         <!-- Notification access is the only way a normal app may read other apps' media sessions
-             (MediaSessionManager.getActiveSessions). Notifications themselves are ignored. -->
+             (MediaSessionManager.getActiveSessions). Only package names of posted notifications are used (dark-screen icons); contents are ignored. -->
         <service
             android:name=".service.MediaListenerService"
             android:exported="true"

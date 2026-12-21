@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.1.0] - 2026-12-21
+
+### Features
+
+- Dark screen shows the **icons of apps that have notifications** (WhatsApp, Telegram, Instagram...) under the
+  buttons. Only package names are used; notification contents are never read. Ongoing notifications (players,
+  downloads, services) are left out
+- New setting **Buttons in notification**: show or hide previous / play-pause / next / close in the notification
+  (off = song title and artist only)
+- Notification and lock-screen controls now show **icons**: expanded view has previous / play-pause / next / close
+  icon buttons with a label under each, collapsed view has compact previous / play-pause / next icons. Android 13+
+  showed text-only buttons before, because a MediaStyle notification without a media session falls back to the
+  plain template
+
+### Fixes
+
+- Helper sometimes did not shut down: the 2-minute idle timer used uptime, which stops while the phone sleeps, so
+  with the screen off it never fired. It is now an `AlarmManager` (elapsed-realtime) timer
+- Helper sometimes did not start automatically: auto-start only reacted to the moment playback began, so a start
+  the system refused was never retried. It now re-checks on every YouTube Music session update and after the
+  service stops
+- *Close* in the notification keeps the helper closed until YouTube Music stops playing, instead of relying on
+  timing
+
+---
+
 ## [1.0.0]
 
 ### Features

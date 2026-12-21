@@ -107,7 +107,7 @@ fun MainScreen(vm: MainViewModel) {
                 InfoRow("Detected app", media.target?.label ?: "—")
                 AnimatedVisibility(!perms.listener) {
                     Hint("Android only lets a normal app see other apps' media sessions (MediaSessionManager) after you enable " +
-                        "it as a notification listener. Notifications are never read. If the switch is greyed out " +
+                        "it as a notification listener. Only app names of notifications are used (icons on the dark screen); contents are never read. If the switch is greyed out " +
                         "(Android 13+ restricted settings), open App info → ⋮ → Allow restricted settings first.")
                 }
                 AnimatedVisibility(perms.listener && media.youTubeMusic == null) {
@@ -166,6 +166,7 @@ private fun PlaybackCard(media: MediaState, settings: AppSettings, vm: MainViewM
 private fun SettingsCard(s: AppSettings, update: (AppSettings) -> Unit) = SectionCard("Settings") {
     ToggleRow("Dark screen while playing", "Black full screen, status and navigation bars hidden. Long-press to exit", s.darkScreen) { update(s.copy(darkScreen = it)) }
     ToggleRow("Lowest brightness on dark screen", "Saves a little battery, but buttons are hard to see in sunlight", s.dimBrightness) { update(s.copy(dimBrightness = it)) }
+    ToggleRow("Buttons in notification", "Previous / play-pause / next in the notification. Off = song title only", s.notificationButtons) { update(s.copy(notificationButtons = it)) }
     ToggleRow("Controls on lock screen", "Public notification with previous / play-pause / next", s.lockScreen) { update(s.copy(lockScreen = it)) }
     ToggleRow("Haptic feedback", null, s.haptics) { update(s.copy(haptics = it)) }
     Text("Command route", fontWeight = FontWeight.Medium)

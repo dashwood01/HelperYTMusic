@@ -18,6 +18,7 @@ object SettingsRepository {
     private val HAPTICS = booleanPreferencesKey("haptics")
     private val DARK = booleanPreferencesKey("dark_screen")
     private val DIM = booleanPreferencesKey("dim_brightness")
+    private val NOTIF_BUTTONS = booleanPreferencesKey("notification_buttons")
     private val ROUTE = stringPreferencesKey("route")
 
     fun flow(context: Context): Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -27,6 +28,7 @@ object SettingsRepository {
             haptics = p[HAPTICS] ?: d.haptics,
             darkScreen = p[DARK] ?: d.darkScreen,
             dimBrightness = p[DIM] ?: d.dimBrightness,
+            notificationButtons = p[NOTIF_BUTTONS] ?: d.notificationButtons,
             route = p[ROUTE]?.let { runCatching { Route.valueOf(it) }.getOrNull() } ?: d.route,
         )
     }
@@ -34,7 +36,7 @@ object SettingsRepository {
     suspend fun update(context: Context, s: AppSettings) {
         context.dataStore.edit { p ->
             p[LOCK] = s.lockScreen; p[HAPTICS] = s.haptics; p[ROUTE] = s.route.name
-            p[DARK] = s.darkScreen; p[DIM] = s.dimBrightness
+            p[DARK] = s.darkScreen; p[DIM] = s.dimBrightness; p[NOTIF_BUTTONS] = s.notificationButtons
         }
     }
 }

@@ -15,8 +15,8 @@ configure<ApplicationExtension> {
         applicationId = "com.dashwood.helperforytmusic"
         minSdk = 26 // TYPE_APPLICATION_OVERLAY + notification channels; S21 FE shipped with Android 12
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     // Release key comes from keystore.properties (git-ignored).

@@ -1,4 +1,11 @@
-# HelperForYTMusic
+# HelperForYTMusic: YouTube Music dark screen and notification controls for Android
+
+<!-- Search summary (also used by GitHub/Google snippets) -->
+**HelperForYTMusic** is a free, open-source Android app that adds a black OLED "dark screen" with big
+previous / play-pause / next buttons on top of YouTube Music, shows which apps (WhatsApp, Telegram, Instagram...)
+have new notifications right on the black screen, and adds icon playback controls in the notification and on
+the lock screen. Ideal for driving, cycling, running or listening in direct sunlight, and to save battery on AMOLED
+screens. No ads, no tracking, no internet permission.
 
 A small Android helper for **YouTube Music**. When music starts playing it covers the screen with a pure-black
 "dark screen" that has only three big buttons: **previous**, **play/pause** and **next**. The status bar and the
@@ -15,12 +22,19 @@ nothing but the controls.
 - **Starts by itself, only when YouTube Music is playing.** No floating buttons, no manual start. The helper wakes up
   when YouTube Music begins playing and shuts down when YouTube Music's media session ends.
 - **Battery saver**: if YouTube Music stays paused for **2 minutes**, the helper shuts down (dark screen and
-  notification disappear). It starts again by itself as soon as you press play.
+  notification disappear). It starts again by itself as soon as you press play. The timer keeps counting while the
+  phone sleeps, so the helper also shuts down when the screen is off.
 - **Light-sensor button opacity**: the dark-screen buttons follow the ambient light sensor: faint in a dark room,
   fully opaque white in sunlight. The sensor is only read while the dark screen is shown.
 - **Dark screen**: pure black, status and navigation bars hidden (swipe from the edge to show them briefly),
   three large high-contrast buttons, screen kept awake only while music is playing. **Long-press anywhere to exit.**
-- **Notification and lock-screen controls**: previous / play-pause / next in a media-style notification.
+- **See your notifications on the dark screen**: below the buttons, the icons of apps that have notifications
+  (WhatsApp, Telegram, Instagram, Gmail...) appear, so you know a message arrived without leaving the black screen.
+  Only the app icon is shown; message contents are never read. Players, downloads and other ongoing notifications
+  are left out.
+- **Notification and lock-screen controls with icons**: previous / play-pause / next / close as icon buttons with a
+  label under each (expanded), and compact icon buttons when collapsed. Works the same on every Android version,
+  including Android 13+ where plain notification actions are text-only.
 - **Optional lowest brightness** on the dark screen (off by default, because it makes the buttons hard to see in sunlight).
 - **Command routes**: *Auto* (default), *Session* or *Media key*. Each command shows whether YouTube Music confirmed it.
 - Haptic feedback, diagnostics screen, no internet permission, no ads, no tracking.
@@ -58,6 +72,7 @@ You can also control playback from the notification and the lock screen.
 |---|---|---|
 | Dark screen while playing | On | Show the black full-screen controls when YouTube Music starts playing. Off = notification controls only |
 | Lowest brightness on dark screen | Off | Drops system brightness to minimum while the dark screen is shown and restores it afterwards. Needs *Modify system settings*. Makes buttons hard to see in sunlight |
+| Buttons in notification | On | Show previous / play-pause / next (and close) buttons in the notification. Off = song title and artist only |
 | Controls on lock screen | On | Show the previous / play-pause / next notification on the lock screen |
 | Haptic feedback | On | Short vibration on each button press |
 | Command route | Auto | *Auto*: session first, one media-key retry if YouTube Music doesn't react. *Session*: session only. *Media key*: Bluetooth-style media keys only |
@@ -69,7 +84,7 @@ The **Diagnostics** card on the main screen shows the detected media sessions, t
 | Permission | Why |
 |---|---|
 | Display over other apps (`SYSTEM_ALERT_WINDOW`) | Draws the dark screen above YouTube Music and lets the helper start in the background |
-| Notification access (listener) | The only supported way for a normal app to see YouTube Music's media session (`MediaSessionManager.getActiveSessions`). Notification contents are never read. |
+| Notification access (listener) | The only supported way for a normal app to see YouTube Music's media session (`MediaSessionManager.getActiveSessions`), and to know which apps have notifications so their icons appear on the dark screen. Only package names are used; notification contents are never read. |
 | Notifications (`POST_NOTIFICATIONS`, Android 13+) | Notification and lock-screen buttons |
 | Modify system settings (`WRITE_SETTINGS`) | Only used if you turn on *Lowest brightness on dark screen*; the old brightness is restored afterwards |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps the helper alive while YouTube Music is in front |
@@ -77,9 +92,14 @@ The **Diagnostics** card on the main screen shows the detected media sessions, t
 ## How it works
 
 - `MediaListenerService` (notification listener) gives access to active media sessions; `MediaHub` watches
-  YouTube Music's session.
-- `App` starts `OverlayService` when YouTube Music's state becomes *playing*. The service stops itself when the
-  session disappears, reports *stopped*, or has not been playing for 2 minutes.
+  YouTube Music's session. The listener also publishes the package names of apps with dismissable notifications,
+  which `DarkPlayer` shows as icons under the buttons.
+- `App` starts `OverlayService` while YouTube Music is *playing* and re-checks on every session update, so a start the
+  system refused is retried on the next track or state change. *Close* in the notification keeps it closed until
+  playback stops. The service stops itself when the session disappears, reports *stopped*, or has not been playing
+  for 2 minutes (an `AlarmManager` timer, so it also fires after the phone has been asleep).
+- The notification uses its own layouts (`notification_small.xml`, `notification_big.xml`) with
+  `DecoratedCustomViewStyle`, so the buttons always show icons.
 - `OverlayService` shows the dark screen (`DarkPlayer`) as a full-screen focusable overlay window and hides the
   system bars in immersive mode. It never creates its own `MediaSession`, so YouTube Music's own session and
   media-button priority are untouched.
@@ -93,6 +113,7 @@ The **Diagnostics** card on the main screen shows the detected media sessions, t
 |---|---|
 | Dark screen never appears | Grant all permissions in the app (green dots). Check *Dark screen while playing* is on. Make sure YouTube Music is actually playing |
 | "Notification access" switch is greyed out | App info → ⋮ → **Allow restricted settings**, then grant again (Android 13+) |
+| Helper doesn't shut down after YouTube Music is closed | It stops when YouTube Music's session ends, or 2 minutes after playback stops. Update to 1.1.0+: older versions could stay running while the phone slept. Make sure the old *Background YouTube Music Glitch* app is uninstalled |
 | Helper doesn't come back after the 2-minute idle shutdown | Some Android 15+ phones block background starts. Open the app once or play from inside YouTube Music. `adb logcat -s OverlayService` shows "Not allowed to start…" when this happens |
 | Status / navigation bar still visible | Some Android versions/skins don't let overlays hide the system bars. Everything else still works |
 | Buttons look too dim | They follow the light sensor; cover/uncover the sensor to test. Turn off *Lowest brightness on dark screen* |
@@ -102,7 +123,8 @@ The **Diagnostics** card on the main screen shows the detected media sessions, t
 ## Privacy
 
 No internet permission, no analytics, no ads. The app only reads YouTube Music's media session (title, artist,
-playback state) to show the controls. Notification contents are never read or stored. Nothing leaves the phone.
+playback state) to show the controls, and the package names of apps with notifications to show their icons on the
+dark screen. Notification contents (titles, messages) are never read or stored. Nothing leaves the phone.
 
 ## Build from source
 
@@ -131,6 +153,13 @@ adb shell cmd notification allow_listener $P/$P.service.MediaListenerService
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -s MediaHub OverlayService
 ```
+
+## Keywords
+
+YouTube Music dark screen, YouTube Music black screen, notification icons on black screen, WhatsApp Telegram
+notifications while driving, OLED black screen music controls, YouTube Music notification
+controls, lock screen music controls, YouTube Music helper Android, big buttons music player overlay, driving mode
+music controls, sunlight readable controls, battery saving AMOLED, open source Android APK.
 
 ## License
 

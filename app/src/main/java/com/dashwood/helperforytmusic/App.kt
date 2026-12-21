@@ -7,8 +7,7 @@ import com.dashwood.helperforytmusic.media.MediaHub
 import com.dashwood.helperforytmusic.service.OverlayService
 import kotlinx.coroutines.MainScope
 import android.media.session.PlaybackState
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class App : Application() {
@@ -19,13 +18,15 @@ class App : Application() {
         MediaHub.init(this)
         val settings = SettingsRepository.flow(this)
         scope.launch { settings.collect { MediaHub.route = it.route } }
-        // Auto-start only when YouTube Music starts playing; the service stops itself when its session ends.
+        // Auto-start while YouTube Music plays; the service stops itself when its session ends or idles.
+        // Re-checked on every session update and service stop (not only on the play edge), so a start the
+        // system refused, or an idle stop, is retried on the next track / state change.
         // The process stays alive while the system binds our notification listener, so no polling is needed.
         scope.launch {
-            MediaHub.state.map { it.youTubeMusic?.state == PlaybackState.STATE_PLAYING }
-                .distinctUntilChanged()
-                .collect { playing ->
-                    if (playing && !OverlayService.running.value && Settings.canDrawOverlays(this@App)) OverlayService.start(this@App)
+            combine(MediaHub.state, OverlayService.running) { m, running -> (m.youTubeMusic?.state == PlaybackState.STATE_PLAYING) to running }
+                .collect { (playing, running) ->
+                    if (!playing) OverlayService.dismissed = false
+                    else if (!running && !OverlayService.dismissed && Settings.canDrawOverlays(this@App)) OverlayService.start(this@App)
                 }
         }
     }

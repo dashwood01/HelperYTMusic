@@ -1,5 +1,6 @@
 package com.dashwood.helperforytmusic.service
 
+import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,11 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
-import android.graphics.drawable.Icon
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -21,6 +22,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.RemoteViews
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -47,8 +49,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -89,6 +89,11 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         }, 300)
     }
 
+    private val idleAlarm = AlarmManager.OnAlarmListener {
+        Log.i(TAG, "YouTube Music idle for ${IDLE_MS / 60_000} min; stopping")
+        stopSelf()
+    }
+
     override fun onCreate() {
         savedState.performRestore(null)
         super.onCreate()
@@ -117,12 +122,13 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             }
         }
         // Battery: shut down after YouTube Music has been paused for IDLE_MS; App restarts us on the next play.
+        // An alarm, not delay(): coroutine delays count uptime, which stops while the phone sleeps, so a paused
+        // session with the screen off never timed out.
         lifecycleScope.launch {
-            MediaHub.state.map { it.youTubeMusic?.state in ACTIVE_STATES }.distinctUntilChanged().collectLatest { active ->
-                if (active) return@collectLatest
-                delay(IDLE_MS)
-                Log.i(TAG, "YouTube Music idle for ${IDLE_MS / 60_000} min; stopping")
-                stopSelf()
+            MediaHub.state.map { it.youTubeMusic?.state in ACTIVE_STATES }.distinctUntilChanged().collect { active ->
+                val am = getSystemService(AlarmManager::class.java)
+                am.cancel(idleAlarm)
+                if (!active) am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + IDLE_MS, "$packageName:idle", idleAlarm, main)
             }
         }
         lifecycleScope.launch { fullScreen.collect { applyWindowMode() } }
@@ -136,7 +142,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { dismissed = true; stopSelf(); return START_NOT_STICKY }
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, buildNotification(MediaHub.state.value, settings.value),
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
@@ -162,7 +168,8 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         view.setContent {
             val media by MediaHub.state.collectAsState()
             val s by settings.collectAsState()
-            AppTheme { DarkPlayer(media, s.haptics, MediaHub::send, onExit = { fullScreen.value = false }) }
+            val apps by MediaListenerService.notifyingApps.collectAsState()
+            AppTheme { DarkPlayer(media, apps, s.haptics, MediaHub::send, onExit = { fullScreen.value = false }) }
         }
         try {
             wm.addView(view, params)
@@ -228,15 +235,32 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         val text = yt?.let { listOfNotNull(it.artist, MediaHub.stateName(it.state)).joinToString(" • ") }
             ?: "Buttons send media keys (Bluetooth route); result can't be verified"
-        fun action(icon: Int, label: String, cmd: MediaCommand) = Notification.Action.Builder(
-            Icon.createWithResource(this, icon), label,
-            PendingIntent.getBroadcast(
-                this, cmd.ordinal,
-                Intent(this, MediaActionReceiver::class.java).putExtra(MediaActionReceiver.EXTRA_COMMAND, cmd.name),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        ).build()
-        return Notification.Builder(this, CHANNEL)
+        fun command(cmd: MediaCommand) = PendingIntent.getBroadcast(
+            this, cmd.ordinal,
+            Intent(this, MediaActionReceiver::class.java).putExtra(MediaActionReceiver.EXTRA_COMMAND, cmd.name),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val close = PendingIntent.getService(this, 9, Intent(this, OverlayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val playIcon = if (playing) R.drawable.ic_pause else R.drawable.ic_play
+        // Own layouts instead of actions: without a session token Android 13+ drops MediaStyle and shows
+        // actions as text-only buttons, so the icons are drawn here.
+        fun views(layout: Int) = RemoteViews(packageName, layout).apply {
+            setTextViewText(R.id.title, title)
+            setTextViewText(R.id.text, text)
+            setOnClickPendingIntent(R.id.btn_prev, command(MediaCommand.PREVIOUS))
+            setOnClickPendingIntent(R.id.btn_play, command(MediaCommand.PLAY_PAUSE))
+            setOnClickPendingIntent(R.id.btn_next, command(MediaCommand.NEXT))
+        }
+        val small = views(R.layout.notification_small).apply {
+            setImageViewResource(R.id.btn_play, playIcon)
+            setContentDescription(R.id.btn_play, if (playing) "Pause" else "Play")
+        }
+        val big = views(R.layout.notification_big).apply {
+            setImageViewResource(R.id.icon_play, playIcon)
+            setTextViewText(R.id.label_play, if (playing) "Pause" else "Play")
+            setOnClickPendingIntent(R.id.btn_close, close)
+        }
+        val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_controls)
             .setColor(0xFFFF8A00.toInt())
             .setContentTitle(title)
@@ -247,20 +271,18 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(if (s.lockScreen) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_SECRET)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(action(R.drawable.ic_skip_previous, "Previous", MediaCommand.PREVIOUS))
-            .addAction(action(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Play", MediaCommand.PLAY_PAUSE))
-            .addAction(action(R.drawable.ic_skip_next, "Next", MediaCommand.NEXT))
-            .addAction(Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_close), "Close",
-                PendingIntent.getService(this, 9, Intent(this, OverlayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE),
-            ).build())
-            // No setMediaSession(): we must not present a fake session to the system media carousel.
-            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
+        if (!s.notificationButtons) return builder.build()
+        return builder
+            .setCustomContentView(small)
+            .setCustomBigContentView(big)
+            // No MediaStyle / setMediaSession(): we must not present a fake session to the system media carousel.
+            .setStyle(Notification.DecoratedCustomViewStyle())
             .build()
     }
 
     override fun onDestroy() {
         setMinBrightness(false)
+        getSystemService(AlarmManager::class.java).cancel(idleAlarm)
         getSystemService(AppOpsManager::class.java).stopWatchingMode(opsListener)
         removeOverlay()
         _running.value = false
@@ -280,6 +302,8 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         )
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()
+        /** Closed from the notification: App does not auto-start again until YouTube Music stops playing. */
+        @Volatile var dismissed = false
 
         fun start(context: Context) {
             try {
