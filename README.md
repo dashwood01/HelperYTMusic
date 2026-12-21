@@ -28,9 +28,10 @@ nothing but the controls.
   fully opaque white in sunlight. The sensor is only read while the dark screen is shown.
 - **Dark screen**: pure black, status and navigation bars hidden (swipe from the edge to show them briefly),
   three large high-contrast buttons, screen kept awake only while music is playing. **Long-press anywhere to exit.**
-- **See your notifications on the dark screen**: below the buttons, the icons of apps that have notifications
-  (WhatsApp, Telegram, Instagram, Gmail...) appear, so you know a message arrived without leaving the black screen.
-  Only the app icon is shown; message contents are never read. Players, downloads and other ongoing notifications
+- **See your notifications on the dark screen**: below the buttons, each app that has notifications (WhatsApp,
+  Telegram, Instagram, Gmail...) shows the same icon, in the same color, that it shows in the status bar and
+  notification shade, so you know a message arrived without leaving the black screen. Only the icon is shown;
+  message contents are never read. Players, downloads and other ongoing notifications
   are left out.
 - **Notification and lock-screen controls with icons**: previous / play-pause / next / close as icon buttons with a
   label under each (expanded), and compact icon buttons when collapsed. Works the same on every Android version,
@@ -93,7 +94,8 @@ The **Diagnostics** card on the main screen shows the detected media sessions, t
 
 - `MediaListenerService` (notification listener) gives access to active media sessions; `MediaHub` watches
   YouTube Music's session. The listener also publishes the package names of apps with dismissable notifications,
-  which `DarkPlayer` shows as icons under the buttons.
+  with each one's notification small icon and color, which `DarkPlayer` draws under the buttons. A launcher-intent
+  `<queries>` entry lets Android 11+ load other apps' icons.
 - `App` starts `OverlayService` while YouTube Music is *playing* and re-checks on every session update, so a start the
   system refused is retried on the next track or state change. *Close* in the notification keeps it closed until
   playback stops. The service stops itself when the session disappears, reports *stopped*, or has not been playing

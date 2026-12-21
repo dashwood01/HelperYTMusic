@@ -17,6 +17,12 @@
 
     <queries>
         <package android:name="com.google.android.apps.youtube.music" />
+        <!-- Android 11+ package visibility: lets the dark screen load the notification icons of launcher apps
+             (WhatsApp, Telegram...). Narrower than QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

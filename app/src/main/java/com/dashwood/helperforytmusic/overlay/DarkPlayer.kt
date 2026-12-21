@@ -28,13 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.dashwood.helperforytmusic.model.MediaCommand
 import com.dashwood.helperforytmusic.model.MediaState
+import com.dashwood.helperforytmusic.service.NotifyingApp
 import com.dashwood.helperforytmusic.ui.components.TransportButtons
 import kotlin.math.log10
 
@@ -44,7 +47,7 @@ import kotlin.math.log10
  * faint in a dark room, fully opaque in sunlight. Long-press anywhere to exit.
  */
 @Composable
-fun DarkPlayer(media: MediaState, apps: List<String>, haptics: Boolean, onCommand: (MediaCommand) -> Unit, onExit: () -> Unit) {
+fun DarkPlayer(media: MediaState, apps: List<NotifyingApp>, haptics: Boolean, onCommand: (MediaCommand) -> Unit, onExit: () -> Unit) {
     val lux = rememberAmbientLux()
     val alpha by animateFloatAsState(lux?.let(::buttonAlpha) ?: 1f, tween(600), label = "buttonAlpha")
     Box(
@@ -63,14 +66,23 @@ fun DarkPlayer(media: MediaState, apps: List<String>, haptics: Boolean, onComman
     }
 }
 
-/** One launcher icon per app with a notification; at most [MAX_APPS] so the row fits a phone width. */
+/**
+ * The same icon each app shows in its notification (WhatsApp logo, Telegram plane...), tinted with the app's
+ * notification color like the notification shade does; white when the app sets none or it is too dark for black.
+ * At most [MAX_APPS] so the row fits a phone width.
+ */
 @Composable
-private fun NotificationIcons(apps: List<String>) {
-    val pm = LocalContext.current.packageManager
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        apps.takeLast(MAX_APPS).forEach { pkg ->
-            val icon = remember(pkg) { runCatching { pm.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() }
-            if (icon != null) Image(icon, contentDescription = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull(), modifier = Modifier.size(36.dp))
+private fun NotificationIcons(apps: List<NotifyingApp>) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        apps.takeLast(MAX_APPS).forEach { app ->
+            val icon = remember(app.packageName, app.smallIcon) {
+                runCatching { app.smallIcon!!.loadDrawable(context)!!.toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            } ?: return@forEach
+            val tint = Color(app.color).takeIf { app.color != 0 && it.luminance() > 0.15f } ?: Color.White
+            val label = remember(app.packageName) { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(app.packageName, 0)).toString() }.getOrNull() }
+            Image(icon, contentDescription = label, modifier = Modifier.size(36.dp), colorFilter = ColorFilter.tint(tint.copy(alpha = 1f)))
         }
     }
 }

@@ -8,8 +8,8 @@ All notable changes to this project are documented in this file.
 
 ### Features
 
-- Dark screen shows the **icons of apps that have notifications** (WhatsApp, Telegram, Instagram...) under the
-  buttons. Only package names are used; notification contents are never read. Ongoing notifications (players,
+- Dark screen shows the **notification icon of each app that has notifications** (WhatsApp, Telegram,
+  Instagram...) under the buttons: the same icon and color the app shows in the status bar and notification shade. Only package names are used; notification contents are never read. Ongoing notifications (players,
   downloads, services) are left out
 - New setting **Buttons in notification**: show or hide previous / play-pause / next / close in the notification
   (off = song title and artist only)
